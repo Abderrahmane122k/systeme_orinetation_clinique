@@ -81,9 +81,13 @@ async def resume_consult(data: ConsultInput):
         # Détection du rôle (Patient vs Médecin) basé sur l'état d'avancement
         state_values = current_state.values if current_state else {}
         diagnostic_summary = state_values.get("diagnostic_summary", "")
+        existing_treatment = state_values.get("physician_treatment", "")
         
+        # Sauvegarde du rôle AVANT l'exécution pour un aiguillage précis du message de sortie
+        is_physician_turn = bool(diagnostic_summary and not existing_treatment)
+
         # Si la synthèse de l'IA existe déjà mais pas la note du médecin, c'est le tour du médecin
-        if diagnostic_summary and not state_values.get("physician_treatment"):
+        if is_physician_turn:
             resume_content = {
                 "physician_treatment": data.message,
                 "approved": True
@@ -110,10 +114,14 @@ async def resume_consult(data: ConsultInput):
         physician_treatment = new_values.get("physician_treatment", "")
         final_report = new_values.get("final_report", "")
 
-        # Logique d'aiguillage du message de sortie pour l'interface React
+        # 🎯 LOGIQUE D'AIGUILLAGE CORRIGÉE ET ROBUSTE
         if final_report:
             last_message = final_report
-        elif updated_summary and not physician_treatment:
+        elif is_physician_turn:
+            # Si le médecin vient de soumettre et que le rapport n'est pas encore prêt (latence)
+            last_message = final_report or "Génération du dossier finalisé..."
+        elif updated_summary:
+            # Fin des 5 questions, passage à l'écran de validation
             last_message = updated_summary
         elif next_question:
             last_message = next_question
